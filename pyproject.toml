@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Canonical Morg familiar: voice, lore, pedagogy, and reusable goblin infrastructure."
 readme = "README.md"
 requires-python = ">=3.10"
-license = {text = "MIT"}
+license = {text = "GPL-3.0-only"}
 authors = [
   {name = "Zach Aletheia"}
 ]
