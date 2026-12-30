@@ -1,0 +1,36 @@
+name: Morg + Zahra advisory review
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    name: Advisory review
+    runs-on: ubuntu-latest
+    env:
+      FAMILIARS_CONFIG: ${{ runner.temp }}/familiars-config.toml
+      FAMILIARS_DATA_DIR: ${{ runner.temp }}/familiars-data
+    steps:
+      - name: Check out the pull request
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Familiars
+        run: python -m pip install --disable-pip-version-check .
+      - name: Review the pull request
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git config --local familiars.mode advisory
+          git config --local familiars.style duo
+          python -m familiars git review --range "$BASE_SHA" "$HEAD_SHA" --plain --no-llm

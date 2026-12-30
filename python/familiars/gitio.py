@@ -107,6 +107,15 @@ def resolve(rev: str, cwd: str | None = None) -> str:
     return git("rev-parse", "--verify", "--end-of-options", f"{rev}^{{commit}}", cwd=cwd).strip()
 
 
+def range_changes(base: str, head: str, cwd: str | None = None) -> Changes:
+    """Changes on head since it diverged from base, like a three-dot Git diff."""
+    base_sha, head_sha = resolve(base, cwd), resolve(head, cwd)
+    merge_base = git("merge-base", base_sha, head_sha, cwd=cwd, check=False).strip()
+    if not merge_base:
+        raise GitError("git merge-base found no common ancestor")
+    return _collect(["diff", merge_base, head_sha], head_sha, cwd)
+
+
 def commit_changes(rev: str, cwd: str | None = None) -> Changes:
     sha = resolve(rev, cwd)
     parent = git("rev-parse", "--verify", "-q", f"{sha}^", cwd=cwd, check=False).strip()

@@ -77,7 +77,7 @@ def quiet_model(paint: Painter, cfg: config.Config, problem: str) -> None:
 
 
 def cmd_review(args: argparse.Namespace, cfg: config.Config) -> int:
-    changes = gitio.staged()
+    changes = gitio.staged() if args.staged else gitio.range_changes(*args.revisions)
     if args.llm:
         cfg.llm.enabled = True
     if args.no_llm:
@@ -289,7 +289,9 @@ def parser() -> argparse.ArgumentParser:
     output.add_argument("--plain", action="store_true")
 
     p = git.add_parser("review", parents=[output])
-    p.add_argument("--staged", action="store_true", required=True)
+    source = p.add_mutually_exclusive_group(required=True)
+    source.add_argument("--staged", action="store_true")
+    source.add_argument("--range", dest="revisions", nargs=2, metavar=("BASE", "HEAD"))
     group = p.add_mutually_exclusive_group()
     group.add_argument("--llm", action="store_true")
     group.add_argument("--no-llm", action="store_true")

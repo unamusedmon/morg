@@ -29,6 +29,7 @@ temporary worktree.
 | Command | Effect |
 |---|---|
 | `familiars git review --staged` | Review the index. `--llm`, `--no-llm`, `--json`, `--plain` |
+| `familiars git review --range BASE HEAD` | Review committed changes on `HEAD` since its merge base with `BASE` |
 | `familiars git message` | Print a suggestion. `--style`, `--subject "feat: ..."` |
 | `familiars git reflect HEAD` | Record experiences from a commit |
 | `familiars git status` / `history` | Setup, memory and competencies |
@@ -41,6 +42,16 @@ familiars git message --style duo --subject "fix: handle empty input" | git comm
 
 Without `--subject`, the deterministic subject describes only the files (`docs:`,
 `test:` or `chore:`). It does not guess `feat` or `fix`.
+
+## GitHub Actions
+
+`.github/workflows/familiars.yml` runs an advisory Morg and Zahra review on pull requests
+to `main`. It forces advisory mode and disables the LLM, so findings appear in the check
+log without blocking the pull request. The workflow has read-only contents permission and
+does not persist Git credentials, post comments, or change branch protection.
+
+The `--range` form reviews the committed head from its merge base with the base revision;
+it does not read the index or working tree. This is the form used by the Actions workflow.
 
 ## Configuration
 
