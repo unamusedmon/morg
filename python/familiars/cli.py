@@ -8,7 +8,7 @@ import os
 import sys
 
 from morg.voice import morg_commit_message_comment, morg_ollama_missing
-from morg.zahra_voice import zahra_model_is_quiet
+from morg.zahra_voice import zahra_model_is_quiet, zahra_notices_accomplishment
 
 from . import __version__, checks, config, gitio, hooks, llm, messages
 from .checks import Finding
@@ -245,11 +245,14 @@ def run_hook(name: str, rest: list[str], cfg: config.Config) -> int:
 
     blockers = blocking(findings, cfg)
     if name != "commit-msg":
+        noticed = accomplishments(changes) if name == "pre-commit" else []
         if findings:
             paint.review(findings, blocked=bool(blockers), repeats=repeated(findings),
-                         portraits=False)
+                         accomplishments=noticed, portraits=False)
         elif not problem:
             paint.say("familiars: nothing to raise.")
+            if noticed and "zahra" in cfg.characters:
+                paint.say(f"Zahra:  {zahra_notices_accomplishment(noticed[0])}")
         quiet_model(paint, cfg, problem)
     if blockers:
         rules = ", ".join(sorted({f.rule for f in blockers}))
