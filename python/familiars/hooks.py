@@ -59,10 +59,15 @@ def script(name: str, previous: str, review: bool) -> str:
     lines.append(f'nested=${{{guard}:-}}\nexport {guard}="$here"')
     lines.append(f'if [ -x "$prev" ]; then "$prev" "$@"{feed} || exit $?; fi')
     lines.append('[ "$nested" = "$here" ] && exit 0')
-    lines.append(f"[ -x {shlex.quote(sys.executable)} ] || exit 0")
+    # Failing open must not look like a clean run.
+    missing = f"familiars: {name} SKIPPED, Python not found. Reinstall the hooks."
+    failed = f"familiars: {name} SKIPPED, it could not run. Reinstall the hooks if this repeats."
+    lines.append(f"[ -x {shlex.quote(sys.executable)} ] || "
+                 f"{{ echo {shlex.quote(missing)} >&2; exit 0; }}")
     lines.append(f"{_python_command(name)}{feed}")
     # Only a deliberate gate blocks; crashes and missing modules fail open.
-    lines.append(f"status=$?\n[ $status -eq {BLOCK_EXIT} ] && exit 1\nexit 0")
+    lines.append(f"status=$?\n[ $status -eq {BLOCK_EXIT} ] && exit 1")
+    lines.append(f"[ $status -eq 0 ] || echo {shlex.quote(failed)} >&2\nexit 0")
     return "\n".join(lines) + "\n"
 
 
