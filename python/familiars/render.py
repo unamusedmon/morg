@@ -55,7 +55,10 @@ class Painter:
     def review(self, findings: list[Finding], *, blocked: bool = False,
                repeated: set[str] | None = None,
                accomplishments: list[str] | None = None, portraits: bool = True,
-               earned: bool = False, seed: str = "") -> None:
+               earned: bool = False, seed: str = "", credit: bool = True) -> None:
+        """credit=False: author unknown, so no praise, amber eyes or past history."""
+        if not credit:
+            repeated, accomplishments = None, None
         portraits = portraits and self.cfg.portraits and not self.plain
         for lens in self.cfg.characters:
             own = [f for f in findings if f.lens == lens]
@@ -69,7 +72,7 @@ class Painter:
                     line = voice.morg_found_defect()
                 elif doubts > 0:
                     line = voice.morg_suspects()
-                elif earned and all(f.severity == "note" for f in findings):
+                elif credit and earned and all(f.severity == "note" for f in findings):
                     line, eyes = voice.morg_success("exceptional"), "amber"
                 else:
                     line = voice.morg_success()

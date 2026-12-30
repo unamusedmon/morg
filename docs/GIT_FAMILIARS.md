@@ -89,6 +89,12 @@ opinions and character reactions never block. A crash or missing installation le
 commit through, so a gate is a safety net, not a security control. Secret detection
 covers common formats only.
 
+## Unknown author
+
+Git cannot say who wrote a change, so review and hooks give no praise, amber eyes,
+"last time" reminders or "familiars remember" lines. Findings and gates are unchanged.
+Experiences are still recorded, without attribution, and `history` lists them.
+
 ## Privacy and trust
 
 - No tracked file configures the familiars.

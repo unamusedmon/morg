@@ -42,6 +42,11 @@ def model_review(changes: gitio.Changes, cfg: config.Config) -> tuple[list[Findi
         return [], str(exc)
 
 
+# Git's author field does not say who wrote the code (an agent commits under the same
+# name), so nobody is praised or reminded of history until something can tell.
+AUTHOR_KNOWN = False
+
+
 def repeated(findings: list[Finding], ignore: list[str] | None = None) -> set[str]:
     rules = {f.rule for f in findings if f.severity != "note"}
     if not rules:
@@ -94,7 +99,8 @@ def cmd_review(args: argparse.Namespace, cfg: config.Config) -> int:
         tested = any(checks.is_test(f.path) and f.added for f in changes.files)
         paint.review(findings, blocked=blocked, repeated=repeated(findings),
                      accomplishments=accomplishments(changes), seed=changes.diff,
-                     earned=tested and any(checks.is_code(p) for p in changes.paths))
+                     earned=tested and any(checks.is_code(p) for p in changes.paths),
+                     credit=AUTHOR_KNOWN)
         quiet_model(paint, cfg, problem)
     return 1 if blocked else 0
 
@@ -241,7 +247,7 @@ def run_hook(name: str, rest: list[str], cfg: config.Config) -> int:
                 paint.finding(f)
     elif name == "post-commit":
         for item in reflect("HEAD", cfg):
-            if item["kind"] != "finding":
+            if AUTHOR_KNOWN and item["kind"] != "finding":
                 paint.say(f"familiars remember: {item['summary']} [{item['evidence']}]")
         return 0
     elif name == "pre-push":
@@ -256,10 +262,10 @@ def run_hook(name: str, rest: list[str], cfg: config.Config) -> int:
         noticed = accomplishments(changes) if name == "pre-commit" else []
         if findings:
             paint.review(findings, blocked=bool(blockers), repeated=repeated(findings, pushed),
-                         accomplishments=noticed, portraits=False)
+                         accomplishments=noticed, portraits=False, credit=AUTHOR_KNOWN)
         elif not problem:
             paint.say("familiars: nothing to raise.")
-            if noticed and "zahra" in cfg.characters:
+            if AUTHOR_KNOWN and noticed and "zahra" in cfg.characters:
                 paint.say(f"Zahra:  {zahra_notices_accomplishment(noticed[0])}")
         quiet_model(paint, cfg, problem)
     if blockers:
