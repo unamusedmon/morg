@@ -85,3 +85,15 @@ def morg_acknowledges_good_work(exceptional: bool = False) -> str:
         "Morg has examined the work. The names are precise. "
         "The evidence is not decorative. Morg is... marginally less disappointed."
     )
+
+
+def morg_found_defect() -> str:
+    return "Morg has proof. Morg wonders how this got past the one who wrote it."
+
+
+def morg_suspects() -> str:
+    return "Morg suspects. Morg has not proven. Morg asks to see the evidence."
+
+
+def morg_keeps_score(proven: int, suspected: int) -> str:
+    return f"Morg keeps score: {proven} proven, {suspected} suspected."

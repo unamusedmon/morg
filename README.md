@@ -21,6 +21,11 @@ Morg is a standard.
 - Prompt templates for LLM-backed Morg implementations
 - Tests that prevent Morg from becoming generic assistant sludge
 
+## Git Familiars
+
+`familiars git ...` brings Morg and Zahra into your commits. See
+[docs/GIT_FAMILIARS.md](docs/GIT_FAMILIARS.md).
+
 ## Canon
 
 The canonical source lives in:
