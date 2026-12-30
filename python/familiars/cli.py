@@ -218,7 +218,10 @@ def pushed_commits(stdin: str, remote: str) -> list[str]:
 
 
 def run_hook(name: str, rest: list[str], cfg: config.Config) -> int:
-    if cfg.mode == "manual" or os.environ.get("FAMILIARS_SKIP"):
+    if cfg.mode == "manual":
+        return 0
+    if os.environ.get("FAMILIARS_SKIP"):
+        print(f"familiars: {name} SKIPPED, FAMILIARS_SKIP is set.", file=sys.stderr)
         return 0
     paint = stderr_painter(cfg)
     findings: list[Finding] = []
@@ -263,8 +266,9 @@ def run_hook(name: str, rest: list[str], cfg: config.Config) -> int:
         if findings:
             paint.review(findings, blocked=bool(blockers), repeated=repeated(findings, pushed),
                          accomplishments=noticed, portraits=False, credit=AUTHOR_KNOWN)
-        elif not problem:
-            paint.say("familiars: nothing to raise.")
+        result = f"{len(findings)} finding(s)" if findings else "nothing to raise"
+        paint.say(f"familiars: {name} completed, {result}.")
+        if not findings and not problem:
             if AUTHOR_KNOWN and noticed and "zahra" in cfg.characters:
                 paint.say(f"Zahra:  {zahra_notices_accomplishment(noticed[0])}")
         quiet_model(paint, cfg, problem)
@@ -317,7 +321,8 @@ def main(argv: list[str] | None = None) -> int:
         try:
             return run_hook(argv[2], argv[3:], config.load())
         except Exception as exc:  # fail open
-            print(f"familiars skipped: {type(exc).__name__}", file=sys.stderr)
+            print(f"familiars: {argv[2]} FAILED ({type(exc).__name__}), incomplete. Not blocked.",
+                  file=sys.stderr)
             return 0
     args = parser().parse_args(argv)
     try:

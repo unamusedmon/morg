@@ -95,6 +95,22 @@ Git cannot say who wrote a change, so review and hooks give no praise, amber eye
 "last time" reminders or "familiars remember" lines. Findings and gates are unchanged.
 Experiences are still recorded, without attribution, and `history` lists them.
 
+## Completed, skipped, failed
+
+| Output | Meaning |
+|---|---|
+| `pre-commit completed, ...` | The review ran to the end |
+| `pre-commit SKIPPED, ...` | It did not run: Python is missing or `FAMILIARS_SKIP` is set |
+| `pre-commit FAILED ...` | It started and broke; treat the change as unreviewed |
+
+`git commit --no-verify` and `mode = "manual"` print no review line at all.
+
+## Known expected test failure
+
+`tests/test_canon.py::test_washing_machine_exchange_has_zahra_and_morg` fails: it expects
+"Zahra" in her washing machine line, and the owner kept the original wording. The
+incident remains canon. Any other failure needs investigation.
+
 ## Privacy and trust
 
 - No tracked file configures the familiars.

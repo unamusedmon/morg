@@ -19,7 +19,8 @@ def test_skipped_review_warns_and_fails_open(repo, old, new, expected):
     hook.write_text(hook.read_text().replace(old, new))
     put(repo, "a.md", "a\n")
     err = commit(repo, "docs: a").stderr
-    assert "pre-commit SKIPPED" in err and expected in err
+    state = "FAILED" if expected == "could not run" else "SKIPPED"
+    assert f"pre-commit {state}" in err and expected in err
 
 
 def test_healthy_hook_does_not_warn(repo):

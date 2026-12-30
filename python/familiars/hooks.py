@@ -61,7 +61,7 @@ def script(name: str, previous: str, review: bool) -> str:
     lines.append('[ "$nested" = "$here" ] && exit 0')
     # Failing open must not look like a clean run.
     missing = f"familiars: {name} SKIPPED, Python not found. Reinstall the hooks."
-    failed = f"familiars: {name} SKIPPED, it could not run. Reinstall the hooks if this repeats."
+    failed = f"familiars: {name} FAILED, it could not run. Reinstall the hooks if this repeats."
     lines.append(f"[ -x {shlex.quote(sys.executable)} ] || "
                  f"{{ echo {shlex.quote(missing)} >&2; exit 0; }}")
     lines.append(f"{_python_command(name)}{feed}")
