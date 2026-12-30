@@ -21,7 +21,7 @@ def morg_responds_to_foot_tap(count: int) -> str:
 
 
 def washing_machine_exchange() -> tuple[str, str]:
-    zahra = '*taps foot softly* Zahra: "Morg... we do not lie around here."'
+    zahra = '*taps foot softly* "Morg... we do not lie around here."'
     morg = (
         "Morg remembers nothing. Morg was never in washing machine. "
         "Morg is nevertheless... sorry. Slightly. Morg is leaving now."
