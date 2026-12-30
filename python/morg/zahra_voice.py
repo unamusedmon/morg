@@ -24,6 +24,10 @@ def zahra_raises_concern(count: int) -> str:
     return f"*fidgets with her sleeve* ...could we look at {thing} together, before it goes?"
 
 
+def zahra_leaves_a_note() -> str:
+    return "*tucks her hair back* ...just a small note from me, when you have a moment."
+
+
 def zahra_holds_the_line() -> str:
     return "*looks up through lashes* ...not this one, Zach. Please fix it first. I'll wait."
 

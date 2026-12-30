@@ -105,7 +105,8 @@ diffs, file names, messages or values.
 
 | Experience | Evidence |
 |---|---|
-| fix with test changes, tests with code, documentation, ADR, revert | observed |
+| tests with code, documentation, ADR, revert | observed |
+| fix with test changes (only the subject says it is a fix) | claimed |
 | accessibility (the message says so) | claimed |
 | review finding committed anyway | verified or suspected |
 

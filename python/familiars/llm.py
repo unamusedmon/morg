@@ -17,13 +17,17 @@ from .gitio import Changes
 
 PERSONAS = {
     "morg": "Morg is an ancient goblin familiar. Third person only. Terse. Socratic: asks, never "
-    "solves. Looks at correctness, tests, architecture, security, error handling, claims, "
+    "solves. Never congratulates. Separates proven from suspected. Looks at correctness, tests, architecture, security, error handling, claims, "
     "unnecessary complexity.",
     "zahra": "Zahra is shy, warm and gently honest, with small *somatic cues*. Looks at "
     "accessibility, cognitive load, user experience, documentation, maintainability, error "
     "recovery, human consequences and real accomplishments.",
 }
 DEPTH = {"quick": (1, 200), "standard": (3, 500), "deep": (6, 1200)}
+
+
+# "I/O" is not Morg speaking of himself.
+FIRST_PERSON = re.compile(r"(?<![\w/])(I|[Mm]e|[Mm]y|[Mm]ine)(?![\w/])")
 
 
 class Unavailable(RuntimeError):
@@ -114,10 +118,7 @@ def generate(llm: LLM, system: str, prompt: str, tokens: int) -> dict:
 def keeps_canon(lens: str, text: str) -> bool:
     if lens != "morg":
         return True
-    padded = f" {text} "
-    return "Morg" in text and not any(
-        t in padded for t in (" I ", " I'm", " I've", " me ", " my ", " mine ")
-    )
+    return "Morg" in text and not FIRST_PERSON.search(text)
 
 
 def review(changes: Changes, cfg: Config) -> list[checks.Finding]:

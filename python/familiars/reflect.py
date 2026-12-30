@@ -31,7 +31,8 @@ def reflect(rev: str, cfg: Config, cwd: str | None = None, store: Store | None =
         events.append(("correction", "observed", ""))
     else:
         if tests and code and re.match(r"(fix|bugfix)\b", subject):
-            events.append(("regression-fix", "observed", ""))
+            # Only the subject says it fixes anything.
+            events.append(("regression-fix", "claimed", ""))
         elif tests and code:
             events.append(("tests", "observed", ""))
         if any(checks.is_doc(f.path) and f.added for f in alive):
@@ -48,7 +49,9 @@ def reflect(rev: str, cfg: Config, cwd: str | None = None, store: Store | None =
     store = store or Store()
     try:
         if reverted:
-            store.supersede(repo_id, reverted.group(1), sha)
+            target = reverted.group(1)
+            # The patch id still finds it after an amend or rebase changed the sha.
+            store.supersede(repo_id, target, sha, gitio.patch_id(target, cwd))
         recorded = []
         for kind, evidence, detail in dict.fromkeys(events):
             if store.record(repo_id, label, sha, change_id, kind, evidence, detail):

@@ -8,7 +8,7 @@ import os
 import sys
 
 from morg.voice import morg_commit_message_comment, morg_ollama_missing
-from morg.zahra_voice import zahra_model_is_quiet
+from morg.zahra_voice import zahra_leaves_a_note, zahra_model_is_quiet
 
 from . import __version__, checks, config, gitio, hooks, llm, messages
 from .checks import Finding
@@ -38,18 +38,18 @@ def model_review(changes: gitio.Changes, cfg: config.Config) -> tuple[list[Findi
         return [], str(exc)
 
 
-def repeated(findings: list[Finding]) -> int:
+def repeated(findings: list[Finding], ignore: list[str] | None = None) -> set[str]:
     rules = {f.rule for f in findings if f.severity != "note"}
     if not rules:
-        return 0
+        return set()
     try:
         store = Store()
         try:
-            return sum(1 for r in rules if store.prior_findings(r))
+            return {r for r in rules if store.prior_findings(r, ignore)}
         finally:
             store.close()
     except Exception:  # memory is a nicety; review must not depend on it
-        return 0
+        return set()
 
 
 def accomplishments(changes: gitio.Changes) -> list[str]:
@@ -88,7 +88,7 @@ def cmd_review(args: argparse.Namespace, cfg: config.Config) -> int:
             paint.say("Nothing is staged.")
             return 0
         tested = any(checks.is_test(f.path) and f.added for f in changes.files)
-        paint.review(findings, blocked=blocked, repeats=repeated(findings),
+        paint.review(findings, blocked=blocked, repeated=repeated(findings),
                      accomplishments=accomplishments(changes), seed=changes.diff,
                      earned=tested and any(checks.is_code(p) for p in changes.paths))
         quiet_model(paint, cfg, problem)
@@ -213,6 +213,7 @@ def run_hook(name: str, rest: list[str], cfg: config.Config) -> int:
     paint = stderr_painter(cfg)
     findings: list[Finding] = []
     problem = ""
+    pushed: list[str] = []
     if name == "pre-commit":
         changes = gitio.staged()
         if not changes.files:
@@ -226,10 +227,12 @@ def run_hook(name: str, rest: list[str], cfg: config.Config) -> int:
         findings = checks.review_message(message, gitio.staged())
         if findings:
             subject = clean(message.strip().split("\n")[0][:72])
-            if "morg" in cfg.characters:
-                # Never quote a message that may hold a credential.
-                if not checks.has_secret(message):
-                    paint.say(morg_commit_message_comment(subject))
+            lenses = {f.lens for f in findings} & set(cfg.characters)
+            # Never quote a message that may hold a credential.
+            if "morg" in lenses and not checks.has_secret(message):
+                paint.say(morg_commit_message_comment(subject))
+            if "zahra" in lenses:
+                paint.say(zahra_leaves_a_note())
             for f in findings:
                 paint.finding(f)
     elif name == "post-commit":
@@ -238,7 +241,8 @@ def run_hook(name: str, rest: list[str], cfg: config.Config) -> int:
                 paint.say(f"familiars remember: {item['summary']} [{item['evidence']}]")
         return 0
     elif name == "pre-push":
-        for sha in pushed_commits(sys.stdin.read(), rest[0] if rest else "origin"):
+        pushed = pushed_commits(sys.stdin.read(), rest[0] if rest else "origin")
+        for sha in pushed:
             findings += checks.review(gitio.commit_changes(sha), cfg.exclude)
     else:
         return 0
@@ -246,7 +250,7 @@ def run_hook(name: str, rest: list[str], cfg: config.Config) -> int:
     blockers = blocking(findings, cfg)
     if name != "commit-msg":
         if findings:
-            paint.review(findings, blocked=bool(blockers), repeats=repeated(findings),
+            paint.review(findings, blocked=bool(blockers), repeated=repeated(findings, pushed),
                          portraits=False)
         elif not problem:
             paint.say("familiars: nothing to raise.")

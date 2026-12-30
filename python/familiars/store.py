@@ -79,17 +79,21 @@ class Store:
             )
         return cursor.rowcount == 1
 
-    def supersede(self, repo_id: str, sha: str, by: str) -> int:
+    def supersede(self, repo_id: str, sha: str, by: str, change_id: str = "") -> int:
         with self.db:
             return self.db.execute(
-                "UPDATE experiences SET superseded_by=? WHERE repo_id=? AND commit_sha=?",
-                (by, repo_id, sha),
+                "UPDATE experiences SET superseded_by=? WHERE repo_id=?"
+                " AND (commit_sha=? OR change_id=?)",
+                (by, repo_id, sha, change_id or sha),
             ).rowcount
 
-    def prior_findings(self, rule: str) -> int:
+    def prior_findings(self, rule: str, ignore: list[str] | None = None) -> int:
+        """Times a rule was committed before, not counting the commits under review."""
+        ignore = ignore or []
+        marks = ",".join("?" * len(ignore))
         return self.db.execute(
             "SELECT COUNT(*) FROM experiences WHERE kind='finding' AND detail=?"
-            " AND superseded_by IS NULL", (rule,),
+            f" AND superseded_by IS NULL AND commit_sha NOT IN ({marks})", (rule, *ignore),
         ).fetchone()[0]
 
     def history(self, limit: int = 20) -> list[dict]:

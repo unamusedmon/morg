@@ -52,7 +52,8 @@ class Painter:
         self.say(f"  {head} {f.rule}" + (f"  {where}" if where else ""))
         self.say(f"      {clean(f.message)}")
 
-    def review(self, findings: list[Finding], *, blocked: bool = False, repeats: int = 0,
+    def review(self, findings: list[Finding], *, blocked: bool = False,
+               repeated: set[str] | None = None,
                accomplishments: list[str] | None = None, portraits: bool = True,
                earned: bool = False, seed: str = "") -> None:
         portraits = portraits and self.cfg.portraits and not self.plain
@@ -62,13 +63,13 @@ class Painter:
                 proven = sum(f.confidence == "verified" for f in own)
                 doubts = sum(f.severity != "note" for f in own) - proven
                 eyes = "flashing" if proven else "green"
-                if repeats:
+                if repeated and any(f.rule in repeated for f in own):
                     line = voice.morg_failure("repeated")
                 elif proven:
                     line = voice.morg_found_defect()
                 elif doubts > 0:
                     line = voice.morg_suspects()
-                elif earned and not own:
+                elif earned and all(f.severity == "note" for f in findings):
                     line, eyes = voice.morg_success("exceptional"), "amber"
                 else:
                     line = voice.morg_success()
@@ -89,7 +90,10 @@ class Painter:
                     face = "happy"
                     line = zahra_voice.zahra_notices_accomplishment(accomplishments[0])
                 else:
-                    face, line = "normal", zahra_voice.zahra_watches_quietly()
+                    face, line = "normal", (
+                        zahra_voice.zahra_leaves_a_note() if own
+                        else zahra_voice.zahra_watches_quietly()
+                    )
                 who = zahra_voice.ZAHRA_FACES[face] if portraits and self.unicode else "Zahra:"
                 self.say(f"{who}  {line}")
             for f in own:
