@@ -14,7 +14,7 @@ import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 # kind -> (competency, summary template)
 KINDS = {
@@ -59,23 +59,30 @@ class Store:
                     summary TEXT NOT NULL,
                     evidence TEXT NOT NULL,
                     superseded_by TEXT,
+                    author TEXT NOT NULL DEFAULT '',
                     UNIQUE (repo_id, change_id, kind, detail))"""
             )
+            # Ask the table itself: an older installation resets user_version on open.
+            columns = self.db.execute("PRAGMA table_info(experiences)")
+            if all(column["name"] != "author" for column in columns):
+                self.db.execute(
+                    "ALTER TABLE experiences ADD COLUMN author TEXT NOT NULL DEFAULT ''")
             self.db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
     def close(self) -> None:
         self.db.close()
 
     def record(self, repo_id: str, label: str, sha: str, change_id: str, kind: str,
-               evidence: str, detail: str = "") -> bool:
+               evidence: str, detail: str = "", author: str = "") -> bool:
         competency, template = KINDS[kind]
         with self.db:
             cursor = self.db.execute(
                 "INSERT OR IGNORE INTO experiences (recorded_at, repo_id, repo_label, commit_sha,"
-                " change_id, kind, detail, competency, summary, evidence)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?)",
+                " change_id, kind, detail, competency, summary, evidence, author)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                 (datetime.now(timezone.utc).isoformat(timespec="seconds"), repo_id, label, sha,
-                 change_id, kind, detail, competency, template.format(detail=detail), evidence),
+                 change_id, kind, detail, competency, template.format(detail=detail), evidence,
+                 author),
             )
         return cursor.rowcount == 1
 
@@ -88,11 +95,11 @@ class Store:
             ).rowcount
 
     def prior_findings(self, rule: str, ignore: list[str] | None = None) -> int:
-        """Times a rule was committed before, not counting the commits under review."""
+        """Times the declared author committed a rule before, not counting those under review."""
         ignore = ignore or []
         marks = ",".join("?" * len(ignore))
         return self.db.execute(
-            "SELECT COUNT(*) FROM experiences WHERE kind='finding' AND detail=?"
+            "SELECT COUNT(*) FROM experiences WHERE kind='finding' AND detail=? AND author='me'"
             f" AND superseded_by IS NULL AND commit_sha NOT IN ({marks})", (rule, *ignore),
         ).fetchone()[0]
 

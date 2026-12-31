@@ -8,11 +8,7 @@ import os
 import sys
 
 from morg.voice import morg_commit_message_comment, morg_ollama_missing
-from morg.zahra_voice import (
-    zahra_leaves_a_note,
-    zahra_model_is_quiet,
-    zahra_notices_accomplishment,
-)
+from morg.zahra_voice import zahra_leaves_a_note, zahra_model_is_quiet
 
 from . import __version__, checks, config, gitio, hooks, llm, messages
 from .checks import Finding
@@ -40,11 +36,6 @@ def model_review(changes: gitio.Changes, cfg: config.Config) -> tuple[list[Findi
         return llm.review(changes, cfg), ""
     except llm.Unavailable as exc:
         return [], str(exc)
-
-
-# Git's author field does not say who wrote the code (an agent commits under the same
-# name), so nobody is praised or reminded of history until something can tell.
-AUTHOR_KNOWN = False
 
 
 def repeated(findings: list[Finding], ignore: list[str] | None = None) -> set[str]:
@@ -86,6 +77,8 @@ def cmd_review(args: argparse.Namespace, cfg: config.Config) -> int:
     extra, problem = model_review(changes, cfg)
     findings += extra
     blocked = bool(blocking(findings, cfg))
+    for issue in cfg.problems:
+        print(f"familiars: warning, {clean(issue)}", file=sys.stderr)
     if args.json:
         print(json.dumps({
             "files": len(changes.files), "mode": cfg.mode, "blocked": blocked,
@@ -96,11 +89,10 @@ def cmd_review(args: argparse.Namespace, cfg: config.Config) -> int:
         if not changes.files:
             paint.say("Nothing is staged." if args.staged else "No changes in range.")
             return 0
-        tested = any(checks.is_test(f.path) and f.added for f in changes.files)
-        paint.review(findings, blocked=blocked, repeated=repeated(findings),
+        mine = config.author_declared()
+        paint.review(findings, blocked=blocked, repeated=repeated(findings) if mine else None,
                      accomplishments=accomplishments(changes), seed=changes.diff,
-                     earned=tested and any(checks.is_code(p) for p in changes.paths),
-                     credit=AUTHOR_KNOWN)
+                     earned=checks.earned(changes), credit=mine)
         quiet_model(paint, cfg, problem)
     return 1 if blocked else 0
 
@@ -191,7 +183,8 @@ def cmd_history(args: argparse.Namespace, cfg: config.Config) -> int:
         print("No experiences yet.")
         return 0
     for row in rows:
-        mark = " (later reverted)" if row["superseded_by"] else ""
+        mark = " (yours)" if row["author"] == "me" else ""
+        mark += " (later reverted)" if row["superseded_by"] else ""
         print(f"{row['recorded_at'][:10]}  {clean(row['repo_label'])} {row['commit_sha'][:8]}  "
               f"{row['summary']} [{row['evidence']}]{mark}")
     print("\nCompetencies")
@@ -201,20 +194,22 @@ def cmd_history(args: argparse.Namespace, cfg: config.Config) -> int:
     return 0
 
 
-def pushed_commits(stdin: str, remote: str) -> list[str]:
+def pushed_commits(stdin: str, remote: str) -> tuple[list[str], bool]:
+    """The outgoing commits to review, and whether the cap left some out."""
     commits: list[str] = []
     for line in stdin.splitlines():
         parts = line.split()
         if len(parts) != 4 or set(parts[1]) == ZERO:
             continue
         local, remote_sha = parts[1], parts[3]
-        args = ["rev-list", f"--max-count={MAX_PUSH_COMMITS}", "--no-merges", local]
+        args = ["rev-list", f"--max-count={MAX_PUSH_COMMITS + 1}", "--no-merges", local]
         if set(remote_sha) != ZERO and gitio.run(["cat-file", "-e", remote_sha])[0] == 0:
             args.append(f"^{remote_sha}")
         else:
             args += ["--not", f"--remotes={remote}"]
         commits += gitio.git(*args).split()
-    return list(dict.fromkeys(commits))[:MAX_PUSH_COMMITS]
+    commits = list(dict.fromkeys(commits))
+    return commits[:MAX_PUSH_COMMITS], len(commits) > MAX_PUSH_COMMITS
 
 
 def run_hook(name: str, rest: list[str], cfg: config.Config) -> int:
@@ -224,9 +219,14 @@ def run_hook(name: str, rest: list[str], cfg: config.Config) -> int:
         print(f"familiars: {name} SKIPPED, FAMILIARS_SKIP is set.", file=sys.stderr)
         return 0
     paint = stderr_painter(cfg)
+    if name in ("pre-commit", "pre-push"):
+        # A config that cannot be read falls back to the defaults, gate mode included.
+        for issue in cfg.problems:
+            paint.say(f"familiars: warning, {clean(issue)} (mode is {cfg.mode}).")
     findings: list[Finding] = []
     problem = ""
     pushed: list[str] = []
+    capped = False
     if name == "pre-commit":
         changes = gitio.staged()
         if not changes.files:
@@ -250,11 +250,11 @@ def run_hook(name: str, rest: list[str], cfg: config.Config) -> int:
                 paint.finding(f)
     elif name == "post-commit":
         for item in reflect("HEAD", cfg):
-            if AUTHOR_KNOWN and item["kind"] != "finding":
+            if config.author_declared() and item["kind"] != "finding":
                 paint.say(f"familiars remember: {item['summary']} [{item['evidence']}]")
         return 0
     elif name == "pre-push":
-        pushed = pushed_commits(sys.stdin.read(), rest[0] if rest else "origin")
+        pushed, capped = pushed_commits(sys.stdin.read(), rest[0] if rest else "origin")
         for sha in pushed:
             findings += checks.review(gitio.commit_changes(sha), cfg.exclude)
     else:
@@ -262,15 +262,20 @@ def run_hook(name: str, rest: list[str], cfg: config.Config) -> int:
 
     blockers = blocking(findings, cfg)
     if name != "commit-msg":
-        noticed = accomplishments(changes) if name == "pre-commit" else []
-        if findings:
-            paint.review(findings, blocked=bool(blockers), repeated=repeated(findings, pushed),
-                         accomplishments=noticed, portraits=False, credit=AUTHOR_KNOWN)
+        mine = config.author_declared()
+        staged = name == "pre-commit"
+        # A declared author hears from the familiars even when there is nothing to raise.
+        if findings or (mine and staged):
+            paint.review(findings, blocked=bool(blockers),
+                         repeated=repeated(findings, pushed) if mine else None,
+                         accomplishments=accomplishments(changes) if staged else None,
+                         earned=staged and checks.earned(changes),
+                         seed=changes.diff if staged else "".join(pushed),
+                         portraits=False, credit=mine)
         result = f"{len(findings)} finding(s)" if findings else "nothing to raise"
-        paint.say(f"familiars: {name} completed, {result}.")
-        if not findings and not problem:
-            if AUTHOR_KNOWN and noticed and "zahra" in cfg.characters:
-                paint.say(f"Zahra:  {zahra_notices_accomplishment(noticed[0])}")
+        outcome = (f"PARTIAL, only {MAX_PUSH_COMMITS} commits were reviewed"
+                   if capped else "completed")
+        paint.say(f"familiars: {name} {outcome}, {result}.")
         quiet_model(paint, cfg, problem)
     if blockers:
         rules = ", ".join(sorted({f.rule for f in blockers}))

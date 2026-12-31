@@ -56,6 +56,12 @@ class Config:
     problems: list[str] = field(default_factory=list)
 
 
+def author_declared() -> bool:
+    """Git cannot say who wrote a change (agents commit under the same name), so only the
+    person's own per-command declaration counts. No file setting can make it."""
+    return os.environ.get("FAMILIARS_AUTHOR") == "me"
+
+
 def config_path() -> Path:
     override = os.environ.get("FAMILIARS_CONFIG")
     if override:
@@ -95,6 +101,8 @@ def load(cwd: str | None = None) -> Config:
                 for sub, item in value.items():
                     if hasattr(cfg.llm, sub):
                         _apply(cfg.llm, sub, item, cfg.problems)
+                    else:
+                        cfg.problems.append(f"ignored unknown setting 'llm.{sub}'")
             elif key == "colors" and isinstance(value, dict):
                 # SGR parameters only, so a config value cannot inject escape sequences.
                 for sev, code in value.items():
@@ -102,6 +110,8 @@ def load(cwd: str | None = None) -> Config:
                         cfg.colors[sev] = code
             elif hasattr(cfg, key) and key not in ("llm", "problems"):
                 _apply(cfg, key, value, cfg.problems)
+            else:
+                cfg.problems.append(f"ignored unknown setting {key!r}")
 
     for target, name, key in (
         (cfg, "mode", "familiars.mode"),

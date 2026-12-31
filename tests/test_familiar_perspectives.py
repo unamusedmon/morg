@@ -37,7 +37,7 @@ def test_repeat_belongs_to_the_familiar_that_raised_it():
 def test_a_commit_is_not_its_own_history(tmp_path, monkeypatch):
     monkeypatch.setenv("FAMILIARS_DATA_DIR", str(tmp_path))
     store = Store()
-    store.record("repo", "repo", "abc", "change", "finding", "suspected", "swallowed-error")
+    store.record("repo", "repo", "abc", "change", "finding", "suspected", "swallowed-error", "me")
     store.close()
     found = [finding("swallowed-error", "morg")]
     assert cli.repeated(found) == {"swallowed-error"}

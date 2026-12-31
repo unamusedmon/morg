@@ -43,9 +43,10 @@ class FileChange:
     path: str
     status: str
     added: list[tuple[int, str]] = field(default_factory=list)
-    removed: int = 0
+    removed: list[str] = field(default_factory=list)
     content: str | None = None  # new version of files we can parse
     patch: str = ""
+    binary_added: list[tuple[int, str]] = field(default_factory=list)
 
 
 @dataclass
@@ -58,9 +59,10 @@ class Changes:
         return [f.path for f in self.files]
 
 
-def _parse_hunks(patch: str) -> tuple[list[tuple[int, str]], int]:
+def _parse_hunks(patch: str) -> tuple[list[tuple[int, str]], list[str]]:
     added: list[tuple[int, str]] = []
-    removed = line_no = 0
+    removed: list[str] = []
+    line_no = 0
     in_hunk = False
     for line in patch.split("\n"):
         if line.startswith("@@"):
@@ -72,7 +74,7 @@ def _parse_hunks(patch: str) -> tuple[list[tuple[int, str]], int]:
             added.append((line_no, line[1:]))
             line_no += 1
         elif line.startswith("-"):
-            removed += 1
+            removed.append(line[1:])
         elif line.startswith(" "):
             line_no += 1
     return added, removed
@@ -84,10 +86,16 @@ def _collect(base: list[str], blob_prefix: str, cwd: str | None) -> Changes:
     patches: list[str] = []
     for status, path in zip(names[0::2], names[1::2]):
         change = FileChange(path=path, status=status[:1])
-        patch = git(*base, *DIFF_OPTS, "--no-renames", "-p", "--", f":(top,literal){path}", cwd=cwd)
-        patches.append(patch)
-        change.patch = patch
-        change.added, change.removed = _parse_hunks(patch)
+        # --text: a committed .gitattributes must not be able to hide lines from the checks.
+        patch = git(*base, *DIFF_OPTS, "--no-renames", "--text", "-p", "--",
+                    f":(top,literal){path}", cwd=cwd)
+        added, removed = _parse_hunks(patch)
+        if "\0" in patch:
+            # Really binary: look for credentials, but do not lint, count or send it.
+            change.binary_added = added
+        else:
+            change.added, change.removed, change.patch = added, removed, patch
+            patches.append(patch)
         if change.status != "D" and path.lower().endswith((".py", ".toml", ".json")):
             spec = f"{blob_prefix}:{path}"
             size = git("cat-file", "-s", spec, cwd=cwd, check=False).strip()

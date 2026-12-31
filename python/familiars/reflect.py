@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 
 from . import checks, gitio
-from .config import Config
+from .config import Config, author_declared
 from .store import KINDS, Store
 
 
@@ -53,8 +53,9 @@ def reflect(rev: str, cfg: Config, cwd: str | None = None, store: Store | None =
             # The patch id still finds it after an amend or rebase changed the sha.
             store.supersede(repo_id, target, sha, gitio.patch_id(target, cwd))
         recorded = []
+        author = "me" if author_declared() else ""
         for kind, evidence, detail in dict.fromkeys(events):
-            if store.record(repo_id, label, sha, change_id, kind, evidence, detail):
+            if store.record(repo_id, label, sha, change_id, kind, evidence, detail, author):
                 recorded.append({
                     "kind": kind, "evidence": evidence, "competency": KINDS[kind][0],
                     "summary": KINDS[kind][1].format(detail=detail),

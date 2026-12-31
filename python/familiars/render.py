@@ -72,10 +72,13 @@ class Painter:
                     line = voice.morg_found_defect()
                 elif doubts > 0:
                     line = voice.morg_suspects()
-                elif credit and earned and all(f.severity == "note" for f in findings):
-                    line, eyes = voice.morg_success("exceptional"), "amber"
+                elif earned and all(f.severity == "note" for f in findings):
+                    if credit:
+                        line, eyes = voice.morg_success("exceptional"), "amber"
+                    else:
+                        line = voice.morg_success()
                 else:
-                    line = voice.morg_success()
+                    line = voice.morg_nothing_found(seed)
                 if own:
                     line += " " + voice.morg_keeps_score(proven, len(own) - proven)
                 if portraits:
