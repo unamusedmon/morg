@@ -74,6 +74,10 @@ def is_sensitive(path: str) -> bool:
     return any(fnmatch.fnmatch(name, p) for p in SENSITIVE_NAMES)
 
 
+def is_excluded(path: str, patterns: list[str] | None) -> bool:
+    return any(fnmatch.fnmatch(path, p) for p in patterns or [])
+
+
 def has_secret(text: str) -> bool:
     return any(p.search(text) for p in SECRET_PATTERNS) or bool(ASSIGNED_SECRET.search(text))
 
@@ -168,7 +172,7 @@ def review(changes: Changes, exclude: list[str] | None = None) -> list[Finding]:
                 findings.append(Finding(
                     "possible-secret", "morg", "warning", "suspected",
                     "Looks like a hardcoded credential (value withheld). Is it real?", path, number))
-        if any(fnmatch.fnmatch(path, pattern) for pattern in exclude or []):
+        if is_excluded(path, exclude):
             continue
         for number, line in change.added:
             if line.startswith(("<<<<<<< ", ">>>>>>> ")):
@@ -185,7 +189,8 @@ def review(changes: Changes, exclude: list[str] | None = None) -> list[Finding]:
         if syntax:
             findings.append(syntax)
 
-    code = [f for f in changes.files if is_code(f.path) and f.status != "D"]
+    code = [f for f in changes.files
+            if is_code(f.path) and f.status != "D" and not is_excluded(f.path, exclude)]
     added = sum(len(f.added) for f in code)
     if added >= 15 and not any(is_test(p) for p in changes.paths):
         findings.append(Finding(

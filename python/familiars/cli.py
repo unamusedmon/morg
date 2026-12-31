@@ -94,7 +94,7 @@ def cmd_review(args: argparse.Namespace, cfg: config.Config) -> int:
     else:
         paint = Painter(cfg, sys.stdout, args.plain)
         if not changes.files:
-            paint.say("Nothing is staged.")
+            paint.say("Nothing is staged." if args.staged else "No changes in range.")
             return 0
         tested = any(checks.is_test(f.path) and f.added for f in changes.files)
         paint.review(findings, blocked=blocked, repeated=repeated(findings),

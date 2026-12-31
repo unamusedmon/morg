@@ -190,6 +190,22 @@ def test_range_review_starts_at_the_merge_base(repo):
     assert result["findings"] == []
 
 
+def test_empty_range_is_not_reported_as_nothing_staged(repo):
+    ranged = fam(repo, "review", "--range", "HEAD", "HEAD", "--plain")
+    assert ranged.stdout == "No changes in range.\n"
+    assert fam(repo, "review", "--staged", "--plain").stdout == "Nothing is staged.\n"
+
+
+def test_exclude_covers_change_level_findings_but_not_secrets(repo, tmp_path):
+    configure(tmp_path, 'exclude = ["vendor/*"]\n')
+    body = "".join(f"x{i} = {i}\n" for i in range(401))
+    put(repo, "vendor/lib.py", f'{body}key = "{FAKE_TOKEN}"\n')
+    assert [f["rule"] for f in review(repo)["findings"]] == ["secret"]
+    put(repo, "app.py", body)
+    rules = {f["rule"] for f in review(repo)["findings"]}
+    assert rules == {"secret", "untested-change", "large-change", "undocumented"}
+
+
 def test_advisory_never_blocks_but_gate_does(repo, tmp_path):
     fam(repo, "install-hooks")
     put(repo, "a.py", "def f(:\n")
