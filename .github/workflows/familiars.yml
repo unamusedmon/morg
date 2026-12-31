@@ -11,9 +11,6 @@ jobs:
   review:
     name: Advisory review
     runs-on: ubuntu-latest
-    env:
-      FAMILIARS_CONFIG: ${{ runner.temp }}/familiars-config.toml
-      FAMILIARS_DATA_DIR: ${{ runner.temp }}/familiars-data
     steps:
       - name: Check out the pull request
         uses: actions/checkout@v4
@@ -30,6 +27,8 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          FAMILIARS_CONFIG: ${{ runner.temp }}/familiars-config.toml
+          FAMILIARS_DATA_DIR: ${{ runner.temp }}/familiars-data
         run: |
           git config --local familiars.mode advisory
           git config --local familiars.style duo
