@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import fnmatch
 import ipaddress
 import json
 import re
@@ -64,7 +63,7 @@ def safe_diff(changes: Changes, cfg: Config) -> str:
     for change in changes.files:
         if (
             checks.is_sensitive(change.path)
-            or any(fnmatch.fnmatch(change.path, p) for p in cfg.exclude)
+            or checks.is_excluded(change.path, cfg.exclude)
             or checks.has_secret(change.patch)
         ):
             continue

@@ -84,6 +84,11 @@ def review(repo):
     return json.loads(fam(repo, "review", "--staged", "--json", check=False).stdout)
 
 
+def review_range(repo, base, head):
+    return json.loads(fam(
+        repo, "review", "--range", base, head, "--json", check=False).stdout)
+
+
 def test_install_preserves_and_restores_existing_hook(repo):
     hook = repo / ".git/hooks/pre-commit"
     original = "#!/bin/sh\necho theirs >> ran.log\n"
@@ -148,6 +153,57 @@ def test_review_reads_the_index_not_the_working_tree(repo):
 def test_review_from_subdirectory(repo):
     put(repo, "sub/a.py", "breakpoint()\n")
     assert "debug-leftover" in [f["rule"] for f in review(repo / "sub")["findings"]]
+
+
+def test_range_review_reads_the_committed_head_not_the_index_or_worktree(repo):
+    put(repo, "a.py", "breakpoint()\n")
+    commit(repo, "feat: add a")
+    base = sh("git", "rev-parse", "HEAD~1", cwd=repo).stdout.strip()
+    head = sh("git", "rev-parse", "HEAD", cwd=repo).stdout.strip()
+    (repo / "a.py").write_text("def f():\n    pass\n")
+    put(repo, "staged.py", "eval('2 + 2')\n")
+
+    result = review_range(repo, base, head)
+
+    assert result["files"] == 1
+    rules = [f["rule"] for f in result["findings"]]
+    assert "debug-leftover" in rules
+    assert "shell-or-eval" not in rules
+    debug = next(f for f in result["findings"] if f["rule"] == "debug-leftover")
+    assert debug["path"] == "a.py"
+
+
+def test_range_review_starts_at_the_merge_base(repo):
+    sh("git", "checkout", "-q", "-b", "feature", cwd=repo)
+    put(repo, "feature.md", "feature\n")
+    commit(repo, "docs: add feature")
+    head = sh("git", "rev-parse", "HEAD", cwd=repo).stdout.strip()
+    sh("git", "checkout", "-q", "main", cwd=repo)
+    put(repo, "main.md", "main\n")
+    commit(repo, "docs: advance main")
+    base = sh("git", "rev-parse", "HEAD", cwd=repo).stdout.strip()
+    sh("git", "checkout", "-q", "feature", cwd=repo)
+
+    result = review_range(repo, base, head)
+
+    assert result["files"] == 1
+    assert result["findings"] == []
+
+
+def test_empty_range_is_not_reported_as_nothing_staged(repo):
+    ranged = fam(repo, "review", "--range", "HEAD", "HEAD", "--plain")
+    assert ranged.stdout == "No changes in range.\n"
+    assert fam(repo, "review", "--staged", "--plain").stdout == "Nothing is staged.\n"
+
+
+def test_exclude_covers_change_level_findings_but_not_secrets(repo, tmp_path):
+    configure(tmp_path, 'exclude = ["vendor/*"]\n')
+    body = "".join(f"x{i} = {i}\n" for i in range(401))
+    put(repo, "vendor/lib.py", f'{body}key = "{FAKE_TOKEN}"\n')
+    assert [f["rule"] for f in review(repo)["findings"]] == ["secret"]
+    put(repo, "app.py", body)
+    rules = {f["rule"] for f in review(repo)["findings"]}
+    assert rules == {"secret", "untested-change", "large-change", "undocumented"}
 
 
 def test_advisory_never_blocks_but_gate_does(repo, tmp_path):
