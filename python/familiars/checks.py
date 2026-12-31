@@ -65,13 +65,31 @@ CODE_SUFFIXES = {
     ".kt", ".rb", ".sh", ".lua", ".swift", ".cs", ".php",
 }
 DOC_SUFFIXES = {".md", ".rst", ".adoc", ".txt"}
+# A "credentials" file of these kinds only talks about them. Its lines are still scanned.
+ABOUT_CREDENTIALS = (CODE_SUFFIXES - {".sh"}) | {
+    ".md", ".rst", ".adoc", ".html", ".css", ".vue", ".svelte",
+}
+# A test being declared, in the languages where that has a recognisable form.
+TEST_DECLARATION = re.compile(
+    r"^\s*(?:(?:async\s+)?def\s+test_\w|func\s+[Tt]est\w*\(|#\[(?:\w+::)*test\b|@Test\b|"
+    r"""x?(?:it|test)(?:\.(?:skip|only))?\s*\(\s*["'`])"""
+)
+SKIPPED_TEST = (
+    r"^\s*(?:@(?:pytest\.mark\.(?:skip|xfail)|(?:unittest\.)?skip(?:If|Unless)?\(|Ignore\b|"
+    r"Disabled\b)|pytest\.skip\(|pytestmark\s*=.*\bskip|self\.skipTest\(|#\[ignore\b|"
+    r"x(?:it|test|describe)\s*\(|(?:it|test|describe)\.(?:skip|only)\s*\(|t\.Skip(?:f|Now)?\()"
+)
+SWALLOWED = "Broad or silent except. What failure does this hide?"
 
 
 def is_sensitive(path: str) -> bool:
-    name = PurePosixPath(path).name.lower()
-    if any(fnmatch.fnmatch(name, p) for p in SAFE_NAMES):
+    p = PurePosixPath(path)
+    name = p.name.lower()
+    if any(fnmatch.fnmatch(name, pattern) for pattern in SAFE_NAMES):
         return False
-    return any(fnmatch.fnmatch(name, p) for p in SENSITIVE_NAMES)
+    if name.startswith("credentials") and p.suffix.lower() in ABOUT_CREDENTIALS:
+        return False
+    return any(fnmatch.fnmatch(name, pattern) for pattern in SENSITIVE_NAMES)
 
 
 def is_excluded(path: str, patterns: list[str] | None) -> bool:
@@ -103,30 +121,75 @@ def is_code(path: str) -> bool:
     return PurePosixPath(path).suffix.lower() in CODE_SUFFIXES and not is_test(path)
 
 
-def _syntax(change: FileChange) -> Finding | None:
+def earned(changes: Changes) -> bool:
+    """Tests moved with the code."""
+    return (any(is_test(f.path) and f.added for f in changes.files)
+            and any(is_code(f.path) and f.added for f in changes.files))
+
+
+def _silent_handlers(change: FileChange, tree: ast.AST, flagged: set[int]) -> list[Finding]:
+    """`except ...:` whose body on the following lines does nothing."""
+    added = {number for number, _ in change.added}
+    return [
+        Finding("swallowed-error", "morg", "warning", "suspected", SWALLOWED,
+                change.path, node.lineno)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ExceptHandler) and node.lineno not in flagged
+        and all(
+            isinstance(s, ast.Pass)
+            or (isinstance(s, ast.Expr) and getattr(s.value, "value", None) is Ellipsis)
+            for s in node.body)
+        and not added.isdisjoint((node.lineno, *(s.lineno for s in node.body)))
+    ]
+
+
+def _whole_file(change: FileChange, flagged: set[int]) -> list[Finding]:
+    """Checks that need the whole new file: does it parse, is a Python handler silent."""
     text, suffix = change.content, PurePosixPath(change.path).suffix.lower()
     if text is None:
-        return None
+        return []
     severity, confidence = "error", "verified"
     try:
         if suffix == ".py":
-            ast.parse(text)
-        elif suffix == ".toml":
+            return _silent_handlers(change, ast.parse(text), flagged)
+        if suffix == ".toml":
             tomllib.loads(text)
         elif suffix == ".json":
             # Many tools accept comments in .json, so this is only a question.
             severity, confidence = "warning", "suspected"
             json.loads(text)
-        else:
-            return None
     except (SyntaxError, ValueError, RecursionError) as exc:
         version = f" (Python {sys.version_info.major}.{sys.version_info.minor})"
-        return Finding(
+        return [Finding(
             "syntax-error", "morg", severity, confidence,
             f"Does not parse{version if suffix == '.py' else ''}.",
             change.path, getattr(exc, "lineno", 0) or 0,
-        )
-    return None
+        )]
+    return []
+
+
+def _removed_tests(files: list[FileChange]) -> Finding | None:
+    """Tests that disappear. One that moved to another file is not lost."""
+    lost, where = 0, ""
+    for change in files:
+        # Rust keeps unit tests beside the code.
+        if not (is_test(change.path) or change.path.endswith(".rs")):
+            continue
+        gone = sum(bool(TEST_DECLARATION.match(line)) for line in change.removed)
+        lost += gone - sum(bool(TEST_DECLARATION.match(line)) for _, line in change.added)
+        where = where or (change.path if gone else "")
+    if lost <= 0:
+        # A deleted test file that declares nothing recognisable, with no test lines added.
+        if any(is_test(f.path) and f.added for f in files):
+            return None
+        where = next((
+            f.path for f in files if f.status == "D" and is_test(f.path)
+            and PurePosixPath(f.path).suffix.lower() in CODE_SUFFIXES), "")
+        if not where:
+            return None
+    what = f"{lost} test(s) removed and not replaced." if lost > 0 else "A test file was deleted."
+    return Finding("removed-test", "morg", "warning", "suspected",
+                   f"{what} What covers that behaviour now?", where)
 
 
 # rule, lens, severity, suffixes, pattern, question
@@ -137,7 +200,9 @@ LINE_RULES = [
      "Debug statement added. Is it meant to ship?"),
     ("debug-leftover", "morg", "warning", {".rs"}, r"\bdbg!\(", "dbg! added. Is it meant to ship?"),
     ("swallowed-error", "morg", "warning", {".py"}, r"^\s*except\s*:|^\s*except\b.*:\s*pass\s*$",
-     "Broad or silent except. What failure does this hide?"),
+     SWALLOWED),
+    ("skipped-test", "morg", "warning", CODE_SUFFIXES, SKIPPED_TEST,
+     "A test was skipped or narrowed. What is no longer proven?"),
     ("panic-path", "zahra", "note", {".rs"}, r"\.unwrap\(\)",
      "unwrap() added. What would the person see if this failed?"),
     ("shell-or-eval", "morg", "warning", {".py"}, r"shell\s*=\s*True|(?<![\w.])(eval|exec)\(",
@@ -163,7 +228,7 @@ def review(changes: Changes, exclude: list[str] | None = None) -> list[Finding]:
             findings.append(Finding(
                 "secret", "morg", "error", "verified",
                 "A file that normally holds credentials is being committed.", path))
-        for number, line in change.added:
+        for number, line in change.added or change.binary_added:
             if any(p.search(line) for p in SECRET_PATTERNS):
                 findings.append(Finding(
                     "secret", "morg", "error", "verified",
@@ -174,6 +239,7 @@ def review(changes: Changes, exclude: list[str] | None = None) -> list[Finding]:
                     "Looks like a hardcoded credential (value withheld). Is it real?", path, number))
         if is_excluded(path, exclude):
             continue
+        flagged: set[int] = set()
         for number, line in change.added:
             if line.startswith(("<<<<<<< ", ">>>>>>> ")):
                 findings.append(Finding(
@@ -185,14 +251,17 @@ def review(changes: Changes, exclude: list[str] | None = None) -> list[Finding]:
                 if re.search(pattern, line):
                     findings.append(
                         Finding(rule, lens, severity, "suspected", question, path, number))
-        syntax = _syntax(change)
-        if syntax:
-            findings.append(syntax)
+                    if rule == "swallowed-error":
+                        flagged.add(number)
+        findings += _whole_file(change, flagged)
 
-    code = [f for f in changes.files
-            if is_code(f.path) and f.status != "D" and not is_excluded(f.path, exclude)]
+    kept = [f for f in changes.files if not is_excluded(f.path, exclude)]
+    removed = _removed_tests(kept)
+    if removed:
+        findings.append(removed)
+    code = [f for f in kept if is_code(f.path) and f.status != "D"]
     added = sum(len(f.added) for f in code)
-    if added >= 15 and not any(is_test(p) for p in changes.paths):
+    if added >= 15 and not any(is_test(f.path) and f.added for f in changes.files):
         findings.append(Finding(
             "untested-change", "morg", "warning", "suspected",
             f"{added} lines of code added, no test files changed. What shows it works?"))
@@ -231,7 +300,7 @@ def review_message(message: str, changes: Changes) -> list[Finding]:
     paths = changes.paths
     claim = subject.lower()
     if re.search(r"\b(add|adds|added|write|writes)\b.*\btests?\b|\btests? (pass|passing)\b", claim):
-        if paths and not any(is_test(p) for p in paths):
+        if paths and not any(is_test(f.path) and f.added for f in changes.files):
             add("unsupported-claim", "warning",
                 "The message speaks of tests. No test file changed. Where is the evidence?")
     if re.match(r"docs?(\(.*?\))?:", claim) and paths and not any(is_doc(p) for p in paths):

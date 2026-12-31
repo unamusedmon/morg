@@ -50,6 +50,9 @@ to `main`. It forces advisory mode and disables the LLM, so findings appear in t
 log without blocking the pull request. The workflow has read-only contents permission and
 does not persist Git credentials, post comments, or change branch protection.
 
+`.github/workflows/tests.yml` runs the test suite on pull requests and pushes to `main`,
+on Python 3.10 and 3.14. It deselects the one known failure below.
+
 The `--range` form reviews the committed head from its merge base with the base revision;
 it does not read the index or working tree. This is the form used by the Actions workflow.
 
@@ -86,6 +89,10 @@ allow_remote = false
 Per repository (local, never committed): `git config familiars.mode gate`; also
 `familiars.style`, `familiars.llm`, `familiars.model`, `familiars.depth`.
 
+An unreadable config file, or an unknown or invalid setting, is warned about by `review`,
+`pre-commit`, `pre-push` and `status`. The rest still applies, so a broken file can leave
+gate mode off: the warning names the mode in use.
+
 `FAMILIARS_SKIP=1 git commit` skips one run. `git commit --no-verify` skips the review
 hooks, though `post-commit` still reflects.
 
@@ -93,7 +100,12 @@ hooks, though `post-commit` still reflects.
 
 - **verified:** objectively present (credential format, sensitive file, conflict marker,
   Python or TOML that does not parse).
-- **suspected:** a pattern worth a question. Text patterns can match inside strings.
+- **suspected:** a pattern worth a question, including silent excepts, skipped or narrowed
+  tests, and tests removed without replacement. Text patterns can match inside strings.
+
+A repository's `.gitattributes` cannot hide text from the checks. Files with binary content
+are scanned for credentials only. A `credentials*` file counts as sensitive unless it is
+source or prose (`credentials.py`, `credentials.md`); its lines are scanned either way.
 
 Gate mode blocks only verified, deterministic findings listed in `gate_rules`. Model
 opinions and character reactions never block. A crash or missing installation lets the
@@ -106,11 +118,22 @@ Git cannot say who wrote a change, so review and hooks give no praise, amber eye
 "last time" reminders or "familiars remember" lines. Findings and gates are unchanged.
 Experiences are still recorded, without attribution, and `history` lists them.
 
+To say a change is yours, declare it for that one command:
+
+```bash
+FAMILIARS_AUTHOR=me git commit
+```
+
+That commit can earn praise and amber eyes, is recorded as yours, and only findings
+recorded that way are remembered against you. Do not export the variable: agents started
+from the same shell would inherit it. No config file or git setting can declare it.
+
 ## Completed, skipped, failed
 
 | Output | Meaning |
 |---|---|
 | `pre-commit completed, ...` | The review ran to the end |
+| `pre-push PARTIAL, ...` | More than 50 commits were outgoing and only 50 were reviewed |
 | `pre-commit SKIPPED, ...` | It did not run: Python is missing or `FAMILIARS_SKIP` is set |
 | `pre-commit FAILED ...` | It started and broke; treat the change as unreviewed |
 
@@ -119,7 +142,7 @@ Experiences are still recorded, without attribution, and `history` lists them.
 ## Known expected test failure
 
 `tests/test_canon.py::test_washing_machine_exchange_has_zahra_and_morg` fails: it expects
-"Zahra" in her washing machine line, and the owner kept the original wording. The
+"Zahra" in her washing machine line, and the owner chose not to add her name to it. The
 incident remains canon. Any other failure needs investigation.
 
 ## Privacy and trust
@@ -133,8 +156,8 @@ incident remains canon. Any other failure needs investigation.
 ## Memory
 
 `~/.local/share/familiars/experiences.db` (mode 0600), outside every repository. It holds
-repository directory names, commit ids, experience kinds and evidence levels. It holds no
-diffs, file names, messages or values.
+repository directory names, commit ids, experience kinds, evidence levels and whether you
+declared the commit yours. It holds no diffs, file names, messages or values.
 
 | Experience | Evidence |
 |---|---|
@@ -150,5 +173,5 @@ amend that changes content counts as new.
 ### Shared architecture
 
 No shared familiar experience service existed when this was written. `familiars.store.Store`
-(`record`, `supersede`, `history`, `competencies`) and `PRAGMA user_version = 1` are the
+(`record`, `supersede`, `history`, `competencies`) and `PRAGMA user_version = 2` are the
 seam for one.

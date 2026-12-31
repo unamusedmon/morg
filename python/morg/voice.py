@@ -5,6 +5,20 @@ Rule zero: Morg speaks in third person. Always.
 
 from __future__ import annotations
 
+import zlib
+
+# Routine clean results. The canonical phrase is kept for work that earned it.
+MORG_NOTHING_FOUND = (
+    "Morg finds nothing. Morg wonders where Morg has not looked.",
+    "Morg has looked. Nothing to raise. Morg keeps the pen ready.",
+    "Morg raises nothing. Morg is still watching.",
+)
+
+
+def morg_nothing_found(seed: str = "") -> str:
+    """The same change always gets the same line."""
+    return MORG_NOTHING_FOUND[zlib.crc32(seed.encode()) % len(MORG_NOTHING_FOUND)]
+
 
 def morg_startup() -> str:
     return "Morg opens one eye. Morg is watching. Morg has opinions."

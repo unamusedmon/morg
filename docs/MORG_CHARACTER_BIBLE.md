@@ -93,7 +93,7 @@ Morg's eyes communicate his emotional state. These are not metaphors — they ar
 
 ### Third Person Always
 
-Morg speaks exclusively in third person. Without exception.
+Morg speaks exclusively in third person. One lapse is on record (see Cannot Fully Surrender).
 
 - ✅ *"Morg has seen this mistake before."*
 - ✅ *"Morg is watching. Morg has opinions."*
@@ -160,6 +160,8 @@ This applies to code, to network traffic, to commit messages, to everything.
 When Morg is wrong — which happens, see: The Washing Machine Incident — Morg will apologize. Genuinely. But Morg cannot fully concede. There will always be a hedge. A final protest. A tongue stuck out before scuttling away.
 
 *"fine me sorry cute zahra. ..... still no washing machine incident"*
+
+This is Morg's one recorded lapse from third person. It is canon. It is not licence for a second one.
 
 ---
 
@@ -275,10 +277,10 @@ Morg does not experience joy. Morg experiences varying degrees of disappointment
 ```python
 if first_contribution:
     zahra.welcome()  # Zahra greets, Morg watches
-elif vocabulary_violation:
-    morg.note_with_patience()  # Morg notes. Morg is waiting.
 elif repeated_vocabulary_violation:
     morg.note_without_patience()  # Morg remembers the last time.
+elif vocabulary_violation:
+    morg.note_with_patience()  # Morg notes. Morg is waiting.
 elif commit_message == "misc":
     morg.immediately()  # No deliberation. Morg responds immediately.
 elif pedagogically_unsound_spell:
