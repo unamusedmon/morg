@@ -63,8 +63,12 @@ class Painter:
         for lens in self.cfg.characters:
             own = [f for f in findings if f.lens == lens]
             if lens == "morg":
-                proven = sum(f.confidence == "verified" for f in own)
-                doubts = sum(f.severity != "note" for f in own) - proven
+                proven = sum(
+                    f.severity != "note" and f.confidence == "verified" for f in own
+                )
+                doubts = sum(
+                    f.severity != "note" and f.confidence != "verified" for f in own
+                )
                 eyes = "flashing" if proven else "green"
                 if repeated and any(f.rule in repeated for f in own):
                     line = voice.morg_failure("repeated")
@@ -80,7 +84,7 @@ class Painter:
                 else:
                     line = voice.morg_nothing_found(seed)
                 if own:
-                    line += " " + voice.morg_keeps_score(proven, len(own) - proven)
+                    line += " " + voice.morg_keeps_score(proven, doubts)
                 if portraits:
                     for row, part in enumerate(MORG_PORTRAIT):
                         speech = f"  {line}" if row == 1 else ""
@@ -88,10 +92,11 @@ class Painter:
                 else:
                     self.say(f"Morg: {line}")
             else:
+                concerns = [f for f in own if f.severity != "note"]
                 if blocked:
                     face, line = "nervous", zahra_voice.zahra_holds_the_line()
-                elif any(f.severity != "note" for f in own):
-                    face, line = "nervous", zahra_voice.zahra_raises_concern(len(own))
+                elif concerns:
+                    face, line = "nervous", zahra_voice.zahra_raises_concern(len(concerns))
                 elif accomplishments:
                     face = "happy"
                     line = zahra_voice.zahra_notices_accomplishment(accomplishments[0])

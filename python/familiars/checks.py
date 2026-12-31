@@ -194,7 +194,8 @@ def _removed_tests(files: list[FileChange]) -> Finding | None:
 
 # rule, lens, severity, suffixes, pattern, question
 LINE_RULES = [
-    ("debug-leftover", "morg", "warning", {".py"}, r"^\s*(breakpoint\(\)|import i?pdb|i?pdb\.set_trace)",
+    ("debug-leftover", "morg", "warning", {".py"},
+     r"^\s*(breakpoint\(\)|import i?pdb|i?pdb\.set_trace|from\s+i?pdb\s+import\s+)",
      "Debugger call added. Is it meant to ship?"),
     ("debug-leftover", "morg", "warning", {".js", ".jsx", ".ts", ".tsx"}, r"^\s*(debugger\b|console\.log\()",
      "Debug statement added. Is it meant to ship?"),
@@ -210,9 +211,10 @@ LINE_RULES = [
     ("todo", "morg", "note", CODE_SUFFIXES, r"\b(TODO|FIXME|XXX)\b",
      "A promise was added. Who keeps it?"),
     ("missing-alt", "zahra", "warning", {".html", ".jsx", ".tsx", ".vue", ".svelte"},
-     r"<img\b(?![^>]*\balt=)[^>]*>", "Image without alt text. A screen reader gets nothing."),
+     r"(?i)<img\b(?![^>]*\balt=)[^>]*>",
+     "Image without alt text. A screen reader gets nothing."),
     ("focus-hidden", "zahra", "warning", {".css", ".scss", ".tsx", ".jsx", ".html"},
-     r"outline\s*:\s*(none|0)\b",
+     r"(?i)outline\s*:\s*(none|0)\b",
      "Focus outline removed. How does a keyboard user know where they are?"),
 ]
 

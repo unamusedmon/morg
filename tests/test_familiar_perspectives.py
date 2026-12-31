@@ -8,7 +8,6 @@ from familiars.checks import Finding
 from familiars.config import Config
 from familiars.render import Painter
 from familiars.store import Store
-
 from morg import voice, zahra_voice
 
 
@@ -54,3 +53,31 @@ def test_commit_message_findings_are_voiced_by_their_owner(tmp_path, monkeypatch
     err = capsys.readouterr().err
     assert "Morg has read" not in err
     assert zahra_voice.zahra_leaves_a_note() in err
+
+
+def test_morg_notes_are_not_defects_in_voice_or_score():
+    note = Finding("todo", "morg", "note", "verified", "?")
+    lines = shown([note])
+    assert not any(voice.morg_found_defect() in line for line in lines)
+    assert any(voice.morg_keeps_score(0, 0) in line for line in lines)
+
+
+def test_morg_score_excludes_verified_notes():
+    findings = [
+        Finding("syntax-error", "morg", "error", "verified", "?"),
+        Finding("todo", "morg", "note", "verified", "?"),
+    ]
+    lines = shown(findings)
+    assert any(voice.morg_keeps_score(1, 0) in line for line in lines)
+    assert not any("2 proven" in line for line in lines)
+
+
+def test_zahra_concern_count_excludes_notes():
+    findings = [
+        finding("missing-alt", "zahra"),
+        finding("undocumented", "zahra", "note"),
+        finding("large-change", "zahra", "note"),
+    ]
+    lines = shown(findings)
+    assert any(zahra_voice.zahra_raises_concern(1) in line for line in lines)
+    assert not any(zahra_voice.zahra_raises_concern(3) in line for line in lines)

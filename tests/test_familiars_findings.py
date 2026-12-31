@@ -167,3 +167,18 @@ def test_canonical_phrase_is_earned(repo):
     assert any(line in plain for line in voice.MORG_NOTHING_FOUND)
     put(repo, "tests/test_a.py", "def test_a():\n    assert True\n")
     assert voice.morg_success() in fam(repo, "review", "--staged", "--plain").stdout
+
+
+def test_pdb_from_import_is_flagged(repo):
+    put(repo, "a.py", "from pdb import set_trace\n")
+    assert "debug-leftover" in rules(repo)
+
+
+def test_html_accessibility_rules_are_case_insensitive(repo):
+    put(repo, "a.html", '<IMG SRC="a.png">\n')
+    assert "missing-alt" in rules(repo)
+
+
+def test_css_accessibility_rules_are_case_insensitive(repo):
+    put(repo, "a.css", ".button { OUTLINE: NONE; }\n")
+    assert "focus-hidden" in rules(repo)

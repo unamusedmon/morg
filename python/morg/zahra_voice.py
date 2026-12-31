@@ -13,6 +13,8 @@ ZAHRA_FACES = {
     "nervous": "(> . <)",
     "thinking": "(• . •)",
 }
+ZAHRA_CONCERN_CUE = "*fidgets with her sleeve*"
+ZAHRA_NOTE_CUE = "*tucks her hair back*"
 
 
 def zahra_watches_quietly() -> str:
@@ -21,11 +23,11 @@ def zahra_watches_quietly() -> str:
 
 def zahra_raises_concern(count: int) -> str:
     thing = "something" if count == 1 else "a few things"
-    return f"*fidgets with her sleeve* ...could we look at {thing} together, before it goes?"
+    return f"{ZAHRA_CONCERN_CUE} ...could we look at {thing} together, before it goes?"
 
 
 def zahra_leaves_a_note() -> str:
-    return "*tucks her hair back* ...just a small note from me, when you have a moment."
+    return f"{ZAHRA_NOTE_CUE} ...just a small note from me, when you have a moment."
 
 
 def zahra_holds_the_line() -> str:
